@@ -4,7 +4,7 @@ An explainability layer for the [Item Loyalty Metric](https://github.com/GeraltM
 
 ## What It Produces
 
-For every score, the explainability layer generates three outputs:
+For every score, the explainability layer generates four outputs:
 
 ### 1. Component Contribution Breakdown
 
@@ -45,6 +45,16 @@ Actionable labels for filtering and prioritization:
 | `oos_fallback` | Good out-of-stock recommendation |
 | `one_way_substitution` | Substitution works in one direction only |
 
+### 4. Single Actionable Counterfactual
+
+The one thing that would most improve the score, in business language:
+
+> "If Mike purchased BrandA again soon, their loyalty score for BrandA would increase from 0.08 to 0.58 (+0.50)."
+
+> "CSS(BrandA→BrandC) would increase from 0.05 to 0.32 (+0.27) if more customers who stopped buying BrandA switched to BrandC."
+
+For each component, the counterfactual computes what the score *would be* if that component were at the category's 75th percentile. The component with the largest lift is selected — the "biggest drag."
+
 ## Quick Start
 
 ```bash
@@ -52,7 +62,10 @@ pip install -e .
 ```
 
 ```python
-from item_explainability import explain_loyalty_score, explain_substitution_score
+from item_explainability import (
+    explain_loyalty_score, explain_substitution_score,
+    loyalty_counterfactual, substitution_counterfactual,
+)
 
 # From your loyalty scores DataFrame (output of compute_loyalty_scores)
 explanation = explain_loyalty_score(scores.iloc[0], scores)
@@ -63,9 +76,11 @@ print(explanation.narrative)
 print(explanation.tags)
 # → ['brand_champion', 'retention_priority', 'ambassador_candidate']
 
-print(f"Excess contributes {explanation.excess_contribution:.3f}")
-print(f"Intensity contributes {explanation.intensity_contribution:.3f}")
-print(f"Recency discounts by {explanation.recency_multiplier:.0%}")
+# Single actionable counterfactual
+cf = loyalty_counterfactual(scores.iloc[1], scores)
+print(cf.outcome)
+# → "If Mike purchased BrandA again soon, their loyalty score would increase
+#    from 0.08 to 0.58 (+0.50)."
 ```
 
 See [`examples/quickstart.py`](examples/quickstart.py) for a full worked example.
@@ -91,8 +106,10 @@ This is not an approximation — the decomposition is exact.
 |--------|----------|-------|
 | CLS (Loyalty) | `explain_loyalty_score()` | Row from `compute_loyalty_scores()` |
 | CLS (Batch) | `explain_loyalty_scores()` | Full loyalty DataFrame |
+| CLS (Counterfactual) | `loyalty_counterfactual()` | Row + full DataFrame |
 | CSS (Substitution) | `explain_substitution_score()` | Row from `compute_substitution_scores()` |
 | CSS (Batch) | `explain_substitution_scores()` | Full substitution DataFrame |
+| CSS (Counterfactual) | `substitution_counterfactual()` | Row + full DataFrame |
 
 ## Validation
 
@@ -101,12 +118,19 @@ pip install -e ".[dev]"
 pytest -v
 ```
 
-27 tests across both metrics covering:
+40 tests across all modules covering:
 - **Faithful decomposition** — contributions reconstruct the score exactly
 - **Narrative quality** — correct framing for each archetype (loyal, lapsed, single-purchase, direct competitor, trade-up, weak)
 - **Decision tags** — correct tags for actionable patterns
 - **Percentiles** — ordinal correctness
+- **Counterfactuals** — biggest drag identified, lift is positive, business language, deterministic
 - **Determinism** — same input always produces same output
+
+## Documentation
+
+- [`docs/research.md`](docs/research.md) — Survey of explainability techniques for composite metrics
+- [`docs/metric_spec.md`](docs/metric_spec.md) — Specification of decomposition, narrative, tag, and counterfactual systems
+- [`docs/validation.md`](docs/validation.md) — Validation strategy and test design
 
 ## Design Constraints
 
